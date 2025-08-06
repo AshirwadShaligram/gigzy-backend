@@ -1,0 +1,182 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  client
+  freelancer
+}
+
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  name              String
+  password          String
+  role              UserRole
+  isActive          Boolean   @default(true)
+  lastLogin         DateTime?
+  bio               String?
+  avatar            String?
+  skills            String[]
+  rating            Float?    @default(0.0)
+  completedProjects Int?      @default(0)
+  memberSince       DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Relationships
+  refreshToken       RefreshToken[]
+  gigOffered         Gig[]          @relation("FreelancerGigs")
+  ordersAsClient     Order[]        @relation("ClientOrders")
+  ordersAsFreelancer Order[]        @relation("FreelancerOrders")
+  sentMessages       Message[]      @relation("SentMessages")
+  reviewsGiven       Review[]       @relation("ClientReviews")
+  reviewsReceived    Review[]       @relation("FreelancerReviews")
+  Message            Message[]
+
+  @@index([email])
+  @@index([role])
+  @@index([rating])
+  @@index([isActive])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  token     String    @unique
+  revokedAt DateTime?
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+
+  // Relationships
+  User   User?   @relation(fields: [userId], references: [id])
+  userId String?
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Gig {
+  id          String       @id @default(uuid())
+  title       String
+  description String
+  category    String
+  images      String[]
+  rating      Float?       @default(0.0)
+  tags        String[]
+  packages    GigPackage[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  // Relationships
+  freelancerId String
+  freelancer   User     @relation("FreelancerGigs", fields: [freelancerId], references: [id])
+  orders       Order[]
+  gigReviews   Review[]
+
+  @@index([freelancerId])
+  @@index([category])
+  @@index([rating])
+  @@map("gigs")
+}
+
+model GigPackage {
+  id           String   @id @default(uuid())
+  name         String // Basic, Standard, Premium
+  description  String
+  price        Float
+  deliveryTime Int
+  features     String[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relationships
+  gigId String
+  gig   Gig    @relation(fields: [gigId], references: [id], onDelete: Cascade)
+
+  @@index([gigId])
+  @@map("gig_packages")
+}
+
+enum OrderStatus {
+  pending
+  in_progress
+  delivered
+  completed
+  cancelled
+}
+
+model Order {
+  id           String      @id @default(uuid())
+  status       OrderStatus @default(pending)
+  totalAmount  Float
+  requirements String
+  deliveryDate DateTime
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  // Relationships
+  gigId        String
+  gig          Gig       @relation(fields: [gigId], references: [id])
+  clientId     String
+  client       User      @relation("ClientOrders", fields: [clientId], references: [id])
+  freelancerId String
+  freelancer   User      @relation("FreelancerOrders", fields: [freelancerId], references: [id])
+  messages     Message[]
+  review       Review?
+
+  @@index([clientId])
+  @@index([freelancerId])
+  @@index([status])
+  @@index([deliveryDate])
+  @@map("order")
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  content   String
+  isRead    Boolean  @default(false)
+  timestamp DateTime @default(now())
+
+  // Relationships
+  orderId    String?
+  order      Order?  @relation(fields: [orderId], references: [id])
+  senderId   String
+  sender     User    @relation("SentMessages", fields: [senderId], references: [id])
+  receiverId String
+  receiver   User    @relation(fields: [receiverId], references: [id])
+
+  @@index([senderId, receiverId])
+  @@index([orderId])
+  @@map("messages")
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  rating    Int
+  comment   String
+  createdAt DateTime @default(now())
+
+  // Relationships
+  orderId      String @unique
+  order        Order  @relation(fields: [orderId], references: [id])
+  clientId     String
+  client       User   @relation("ClientReviews", fields: [clientId], references: [id])
+  freelancerId String
+  freelancer   User   @relation("FreelancerReviews", fields: [freelancerId], references: [id])
+  gigId        String
+  gig          Gig    @relation(fields: [gigId], references: [id])
+
+  @@map("review")
+}
